@@ -3,13 +3,55 @@ import {
   AutocompleteInput,
   Create,
   DateInput,
+  FormDataConsumer,
   ReferenceInput,
   required,
   SimpleForm,
   TextInput,
   useGetIdentity,
 } from "react-admin";
+import { Alert, AlertTitle } from "@mui/material";
 import { useInputStyleFilters } from "../global/DarkInputStyle";
+
+// Durée de validité, identique à celle de l'API (AttestationFiscaliteQuery.js)
+const VALIDITE_MOIS = 3;
+
+// Date d'expiration : début + 3 mois, ramenée au dernier jour du mois si besoin (comme DATEADD)
+const getDateExpiration = (dateDebut) => {
+  const [annee, mois, jour] = String(dateDebut).slice(0, 10).split("-").map(Number);
+  if (!annee || !mois || !jour) return null;
+  const dernierJour = new Date(annee, mois + VALIDITE_MOIS, 0).getDate();
+  return new Date(annee, mois - 1 + VALIDITE_MOIS, Math.min(jour, dernierJour));
+};
+
+// Avertissement uniquement : il ne bloque pas l'enregistrement
+const AvertissementValidite = ({ dateDebut }) => {
+  const expiration = dateDebut ? getDateExpiration(dateDebut) : null;
+  const dejaExpiree = expiration !== null && expiration <= new Date();
+
+  return (
+    <Alert
+      severity={dejaExpiree ? "error" : "warning"}
+      variant="filled"
+      sx={{ width: "100%", maxWidth: 650, mb: 2, fontSize: 16 }}
+    >
+      <AlertTitle sx={{ fontSize: 20, fontWeight: 700 }}>
+        Nouvelle loi à partir du 01/01/2027
+      </AlertTitle>
+      L'attestation est valable <strong>3 mois</strong>, et non plus 6 mois
+      comme avant.
+      {expiration && (
+        <div>
+          {dejaExpiree
+            ? "Attention, cette attestation est déjà expirée depuis le "
+            : "Cette attestation expirera le "}
+          <strong>{expiration.toLocaleDateString("fr-FR")}</strong>.
+        </div>
+      )}
+    </Alert>
+  );
+};
+
 // Définition et exportation du composant AttestationFournisseurCreate
 const AttestationFournisseurCreate = (props) => {
   const validateDateRange = (value) => {
@@ -45,6 +87,12 @@ const AttestationFournisseurCreate = (props) => {
   return (
     <Create>
       <SimpleForm {...props}>
+        <FormDataConsumer>
+          {({ formData }) => (
+            <AvertissementValidite dateDebut={formData?.dateDebut} />
+          )}
+        </FormDataConsumer>
+
         {/* Champ texte pour afficher le nom de l'utilisateur courant */}
         <TextInput
           defaultValue={identity?.username}
